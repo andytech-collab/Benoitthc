@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tanie's Hospital Center</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="config.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Roboto, sans-serif; background: #eef2f7; padding: 20px; }
+        .app-container { max-width: 1600px; margin: 0 auto; background: white; border-radius: 32px; box-shadow: 0 20px 35px -12px rgba(0,0,0,0.15); overflow: hidden; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, #0b3b5f, #1b5a7a); color: white; padding: 20px 28px; flex-wrap: wrap; }
+        .logo h1 { font-size: 1.6rem; }
+        .user-info { display: flex; align-items: center; gap: 16px; }
+        .role-badge { background: #f59e0b; padding: 4px 12px; border-radius: 20px; font-size: 0.7rem; font-weight: bold; }
+        .nav-btn, .logout-btn { background: #e11d48; border: none; padding: 6px 16px; border-radius: 40px; color: white; font-weight: bold; cursor: pointer; }
+        .nav-btn { background: #2c7a4d; margin-left: 8px; }
+        .main-content { padding: 28px 32px; }
+        .hidden { display: none !important; }
+        .section-card { background: #ffffff; border-radius: 28px; padding: 24px 28px; margin-bottom: 20px; border: 1px solid #e2edf2; box-shadow: 0 4px 14px rgba(0,0,0,0.05); }
+        .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 24px; margin-bottom: 40px; }
+        .card { background: #f9fdfe; border-radius: 24px; padding: 20px; border: 1px solid #dce9f0; cursor: pointer; transition: 0.2s; text-align: center; }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0,0,0,0.1); }
+        button { background: #1e6f5c; border: none; padding: 10px 18px; border-radius: 40px; font-weight: 600; color: white; cursor: pointer; margin-top: 8px; font-size: 0.85rem; }
+        button.secondary { background: #3b82b6; }
+        button.success { background: #2c7a4d; }
+        button.danger { background: #b91c1c; }
+        button.warning { background: #d97706; }
+        button.small { padding: 6px 12px; font-size: 0.75rem; }
+        .btn-group { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+        .two-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        label { font-weight: 600; color: #1e3a4b; }
+        input, select, textarea { padding: 10px 12px; border-radius: 20px; border: 1px solid #cbdde6; font-size: 0.9rem; width: 100%; }
+        .results-table { width: 100%; border-collapse: collapse; border-radius: 20px; overflow: hidden; }
+        .results-table th, .results-table td { border: 1px solid #dce5ec; padding: 12px 10px; text-align: left; }
+        .results-table th { background: #e9f2f5; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+        .table-scroll { overflow-x: auto; max-height: 500px; overflow-y: auto; }
+        .question-card { background: #f8fafc; border-radius: 20px; padding: 20px; margin-bottom: 20px; border-left: 4px solid #1e6f5c; }
+        .question-type { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 0.7rem; margin-left: 10px; }
+        .type-observation { background: #dbeafe; color: #1e40af; }
+        .type-checkbox { background: #dcfce7; color: #166534; }
+        .type-valeur { background: #fed7aa; color: #92400e; }
+        .type-date { background: #fef3c7; color: #b45309; }
+        .stat-card { background: linear-gradient(135deg, #1e6f5c, #289672); color: white; padding: 20px; border-radius: 20px; text-align: center; min-width: 150px; }
+        .stat-number { font-size: 2rem; font-weight: bold; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .modal-content { background: white; padding: 30px; border-radius: 28px; max-width: 700px; width: 90%; max-height: 80vh; overflow-y: auto; }
+        .error-message { color: #b91c1c; background: #fee2e2; padding: 10px; border-radius: 12px; margin-top: 10px; text-align: center; }
+        .nav-tabs { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab-btn { background: #e2e8f0; color: #1e293b; }
+        .tab-btn.active { background: #1e6f5c; color: white; }
+        @media print { .no-print { display: none !important; } }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="header no-print">
+        <div class="logo"><h1>🏥 Tanie's Hospital Center</h1></div>
+        <div class="user-info">
+            <span id="loggedUserName">Invité</span>
+            <span id="userRoleBadge" class="role-badge"></span>
+            <button class="nav-btn" id="navDashboardBtn" style="display:none;">📊 Dashboard</button>
+            <button class="nav-btn" id="navInventoryBtn" style="display:none;">📦 Inventaire</button>
+            <button class="nav-btn" id="navConsultationBtn" style="display:none;">🩺 Consultation</button>
+            <button class="logout-btn" id="logoutBtn" style="display:none;">Déconnexion</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <!-- Login -->
+        <div id="loginPage" class="section-card">
+            <h2 style="text-align:center;">🔐 Connexion</h2>
+            <div class="two-columns">
+                <input type="email" id="loginEmail" placeholder="Email" value="admin@thc.com">
+                <input type="password" id="loginPassword" placeholder="Mot de passe" value="admin123">
+            </div>
+            <button id="loginBtn" style="width:100%;">Se connecter</button>
+            <div id="loginError" class="error-message hidden"></div>
+        </div>
+
+        <!-- Dashboard -->
+        <div id="dashboardPage" class="hidden">
+            <div class="stats-container" id="statsContainer" style="display:flex; gap:20px; margin-bottom:30px; flex-wrap:wrap;"></div>
+            <div class="dashboard-grid" id="dashboardCards"></div>
+        </div>
+
+        <!-- Patient Form -->
+        <div id="patientFormPage" class="hidden section-card">
+            <h2>👤 Nouveau patient</h2>
+            <div class="two-columns">
+                <input id="patientNom" placeholder="Nom *">
+                <input id="patientPrenom" placeholder="Prénom *">
+                <input id="patientBirth" type="date">
+                <select id="patientSexe"><option>Homme</option><option>Femme</option></select>
+                <input id="patientPhone" placeholder="Téléphone">
+            </div>
+            <button id="savePatientBtn">Enregistrer</button>
+            <button id="closePatientForm" class="secondary">Fermer</button>
+        </div>
+
+        <!-- Consultation Page -->
+        <div id="consultationPage" class="hidden">
+            <div class="section-card">
+                <div class="flex-between">
+                    <h2>🩺 Consultation Médicale</h2>
+                    <button id="manageDirectionsBtn" class="secondary small">⚙️ Gérer directions</button>
+                </div>
+                <div class="nav-tabs" id="directionTabs"></div>
+            </div>
+
+            <div id="consultationFormSection" class="section-card hidden">
+                <div class="flex-between">
+                    <h2 id="consultationDirectionTitle">Formulaire</h2>
+                    <button id="closeConsultationForm" class="secondary small">✖ Fermer</button>
+                </div>
+                <div class="two-columns">
+                    <select id="consultPatientSelect"></select>
+                    <input type="date" id="consultDate">
+                </div>
+                <input type="text" id="consultDoctor" placeholder="Nom du médecin">
+                <div id="consultQuestionsContainer"></div>
+                <textarea id="consultConclusion" rows="3" placeholder="Conclusion / Recommandations"></textarea>
+                <button id="saveConsultationBtn" class="success">Enregistrer</button>
+                <button id="cancelConsultationBtn" class="secondary">Annuler</button>
+            </div>
+
+            <div id="consultationListSection" class="section-card">
+                <div class="flex-between">
+                    <h2>Historique consultations</h2>
+                    <button id="newConsultationBtn" class="success small">➕ Nouvelle</button>
+                </div>
+                <div style="display:flex; gap:10px; margin:15px 0; flex-wrap:wrap;">
+                    <input type="text" id="filterConsultPatient" placeholder="Patient" style="width:200px;">
+                    <select id="filterConsultDirection"></select>
+                    <input type="date" id="filterConsultDate">
+                    <button id="clearConsultFilters" class="small secondary">Effacer</button>
+                </div>
+                <div class="table-scroll">
+                    <table class="results-table">
+                        <thead><tr><th>Date</th><th>Patient</th><th>Direction</th><th>Médecin</th><th>Actions</th></tr></thead>
+                        <tbody id="consultationsList"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Inventory -->
+        <div id="inventoryPage" class="hidden section-card">
+            <div class="flex-between"><h2>📦 Inventaire</h2><button id="closeInventory" class="secondary small">Retour</button></div>
+            <div class="nav-tabs">
+                <button class="tab-btn active" data-tab="stock">Stock</button>
+                <button class="tab-btn" data-tab="entree">Entrée</button>
+                <button class="tab-btn" data-tab="sortie">Sortie</button>
+                <button class="tab-btn" data-tab="fournisseurs">Fournisseurs</button>
+            </div>
+            <div id="stockTab" class="tab-content">
+                <button id="addProductBtn" class="success small">➕ Produit</button>
+                <div class="table-scroll">
+                    <table class="results-table"><thead><tr><th>Produit</th><th>Fournisseur</th><th>Qté</th><th>Péremption</th><th>Action</th></tr></thead><tbody id="inventoryList"></tbody></table>
+                </div>
+            </div>
+            <div id="entreeTab" class="tab-content hidden">
+                <h3>Entrée</h3>
+                <div class="two-columns">
+                    <select id="entreeProduct"></select>
+                    <input type="number" id="entreeQty" placeholder="Quantité">
+                    <select id="entreeFournisseur"></select>
+                    <input type="date" id="entreePeremption">
+                </div>
+                <button id="validateEntreeBtn">Enregistrer</button>
+            </div>
+            <div id="sortieTab" class="tab-content hidden">
+                <h3>Sortie</h3>
+                <div class="two-columns">
+                    <select id="sortieProduct"></select>
+                    <input type="number" id="sortieQty" placeholder="Quantité">
+                    <input id="sortieDirection" placeholder="Service">
+                    <input id="sortieDestinataire" placeholder="Destinataire">
+                </div>
+                <button id="validateSortieBtn">Enregistrer</button>
+            </div>
+            <div id="fournisseursTab" class="tab-content hidden">
+                <button id="addFournisseurBtn" class="success small">➕ Fournisseur</button>
+                <div id="fournisseursList"></div>
+            </div>
+        </div>
+
+        <!-- User Management -->
+        <div id="userManagementPage" class="hidden section-card">
+            <div class="flex-between"><h2>👥 Utilisateurs</h2><button id="closeUserManagement" class="secondary small">Retour</button></div>
+            <button id="openAddUserModalBtn" class="success">➕ Nouvel utilisateur</button>
+            <div id="usersListContainer" style="margin-top:20px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Modals -->
+<div id="directionsModal" class="modal hidden">
+    <div class="modal-content"><h3>⚙️ Directions</h3><div id="directionsList"></div><div style="display:flex; gap:10px; margin-top:20px;"><input type="text" id="newDirectionName" placeholder="Nouvelle direction"><button id="addDirectionBtn" class="success">Ajouter</button></div><button id="closeDirectionsModal" class="secondary" style="margin-top:15px;">Fermer</button></div>
+</div>
+
+<div id="formBuilderModal" class="modal hidden">
+    <div class="modal-content"><h3>📝 Créer formulaire</h3><select id="formDirectionSelect"></select><input type="text" id="formName" placeholder="Nom du formulaire" style="margin:10px 0;"><div id="formBuilderQuestions"></div><button id="addQuestionBtn" class="secondary small">➕ Question</button><div class="btn-group" style="margin-top:20px;"><button id="saveFormBtn" class="success">Enregistrer</button><button id="closeFormBuilderModal" class="secondary">Annuler</button></div></div>
+</div>
+
+<div id="viewConsultModal" class="modal hidden">
+    <div class="modal-content"><div id="consultViewContent"></div><button id="closeViewModal" class="secondary">Fermer</button></div>
+</div>
+
+<div id="addUserModal" class="modal hidden">
+    <div class="modal-content"><h3>➕ Utilisateur</h3><input type="text" id="newUserName" placeholder="Nom"><input type="email" id="newUserEmail" placeholder="Email"><input type="password" id="newUserPassword" placeholder="Mot de passe"><select id="newUserRole"><option value="admin">Admin</option><option value="techlabo">Tech Labo</option></select><div class="btn-group"><button id="confirmAddUserBtn" class="success">Ajouter</button><button id="cancelAddUserBtn" class="secondary">Annuler</button></div></div>
+</div>
+
+<script>
+// ========== VARIABLES ==========
+let currentLoggedUser = null;
+let currentDirection = null;
+let currentForm = null;
+let editingQuestions = [];
+
+// ========== FONCTIONS ==========
+function hasPermission(permission) {
+    if(!currentLoggedUser) return false;
+    const perms = {
+        admin: ["view_dashboard", "manage_patients", "manage_inventory", "manage_users", "perform_consultation", "manage_consultation"],
+        techlabo: ["view_dashboard", "manage_patients", "perform_consultation"]
+    };
+    return perms[currentLoggedUser.role]?.includes(permission) || false;
+}
+
+function showPage(pageId) {
+    const pages = ["loginPage", "dashboardPage", "patientFormPage", "inventoryPage", "consultationPage", "userManagementPage"];
+    pages.forEach(p => document.getElementById(p)?.classList.add("hidden"));
+    document.getElementById(pageId)?.classList.remove("hidden");
+}
+
+function escapeHtml(str) { if(!str) return ""; return str.replace(/[&<>]/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[m])); }
+
+// ========== DASHBOARD ==========
+async function renderDashboard() {
+    showPage("dashboardPage");
+    try {
+        const stats = await apiRequest('stats', 'GET');
+        document.getElementById("statsContainer").innerHTML = `
+            <div class="stat-card"><div class="stat-number">${stats.totalPatients}</div><div>Patients</div></div>
+            <div class="stat-card"><div class="stat-number">${stats.totalExams || 0}</div><div>Examens</div></div>
+            <div class="stat-card"><div class="stat-number">${stats.totalConsultations || 0}</div><div>Consultations</div></div>
+            <div class="stat-card"><div class="stat-number">${stats.totalDirections || 0}</div><div>Directions</div></div>
+        `;
+    } catch(e) { console.error(e); }
+    
+    const cards = [
+        { title: "Patient", icon: "👤", action: "showPatientForm", perm: "manage_patients" },
+        { title: "Consultation", icon: "🩺", action: "showConsultationPage", perm: "perform_consultation" },
+        { title: "Inventaire", icon: "💊", action: "showInventory", perm: "manage_inventory" },
+        { title: "Utilisateurs", icon: "👑", action: "showUserManagement", perm: "manage_users" }
+    ];
+    const allowed = cards.filter(c => hasPermission(c.perm));
+    document.getElementById("dashboardCards").innerHTML = allowed.map(c => `
+        <div class="card" onclick="${c.action}()"><h3>${c.icon} ${c.title}</h3><button>${c.icon} ${c.title}</button></div>
+    `).join('');
+    
+    document.getElementById("loggedUserName").innerText = currentLoggedUser?.name || "";
+    document.getElementById("userRoleBadge").innerText = currentLoggedUser?.role === "admin" ? "Admin" : "Tech Labo";
+    document.getElementById("navDashboardBtn").style.display = "inline-block";
+    document.getElementById("navInventoryBtn").style.display = "inline-block";
+    document.getElementById("navConsultationBtn").style.display = "inline-block";
+    document.getElementById("logoutBtn").style.display = "inline-block";
+}
+
+// ========== PATIENTS ==========
+window.showPatientForm = function() {
+    if(!hasPermission("manage_patients")) { alert("Permission refusée"); return; }
+    showPage("patientFormPage");
+    document.getElementById("patientNom").value = "";
+    document.getElementById("patientPrenom").value = "";
+    document.getElementById("patientBirth").value = "";
+    document.getElementById("patientPhone").value = "";
+};
+
+document.getElementById("savePatientBtn")?.addEventListener("click", async () => {
+    const nom = document.getElementById("patientNom").value.trim();
+    const prenom = document.getElementById("patientPrenom").value.trim();
+    if(!nom || !prenom) { alert("Nom et prénom requis"); return; }
+    await apiRequest('patients', 'POST', {
+        nom, prenom, birth: document.getElementById("patientBirth").value,
+        sexe: document.getElementById("patientSexe").value,
+        telephone: document.getElementById("patientPhone").value,
+        hasAssurance: false, assuranceName: null
+    });
+    alert("Patient enregistré!");
+    renderDashboard();
+});
+
+// ========== CONSULTATION ==========
+window.showConsultationPage = async function() {
+    if(!hasPermission("perform_consultation")) { alert("Permission refusée"); return; }
+    showPage("consultationPage");
+    await renderDirections();
+    await renderConsultationsList();
+};
+
+async function renderDirections() {
+    const directions = await apiRequest('directions', 'GET');
+    const container = document.getElementById("directionTabs");
+    container.innerHTML = directions.map(d => `<button class="tab-btn direction-tab" data-dir-id="${d.direction_id}">${d.icon || '📁'} ${d.name}</button>`).join('');
+    container.innerHTML += `<button id="manageFormsBtn" class="tab-btn" style="background:#f59e0b;">📝 Formulaires</button>`;
+    
+    document.querySelectorAll(".direction-tab").forEach(btn => {
+        btn.addEventListener("click", async () => {
+            document.querySelectorAll(".direction-tab").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            currentDirection = directions.find(d => d.direction_id === btn.dataset.dirId);
+            await renderConsultationsList(currentDirection?.direction_id);
+        });
+    });
+    document.getElementById("manageFormsBtn")?.addEventListener("click", () => openFormBuilderModal());
+    
+    const filterSelect = document.getElementById("filterConsultDirection");
+    filterSelect.innerHTML = '<option value="">Toutes</option>' + directions.map(d => `<option value="${d.direction_id}">${d.name}</option>`).join('');
+}
+
+async function renderConsultationsList(directionId = null) {
+    let consults = await apiRequest('consultations', 'GET');
+    const filterPatient = document.getElementById("filterConsultPatient")?.value.toLowerCase() || "";
+    const filterDirection = document.getElementById("filterConsultDirection")?.value || directionId || "";
+    const filterDate = document.getElementById("filterConsultDate")?.value || "";
+    
+    if(filterPatient) consults = consults.filter(c => c.patient_nom.toLowerCase().includes(filterPatient) || c.patient_prenom.toLowerCase().includes(filterPatient));
+    if(filterDirection) consults = consults.filter(c => c.direction_id === filterDirection);
+    if(filterDate) consults = consults.filter(c => c.consult_date === filterDate);
+    
+    consults.sort((a,b) => new Date(b.consult_date) - new Date(a.consult_date));
+    const tbody = document.getElementById("consultationsList");
+    tbody.innerHTML = consults.map(c => `<tr>
+        <td>${c.consult_date}</td><td>${c.patient_nom} ${c.patient_prenom}</td><td>${c.direction_name}</td><td>${c.doctor_name || '-'}</td>
+        <td><button class="small secondary" onclick="viewConsultation('${c.consult_id}')">👁️ Voir</button>
+        <button class="small danger" onclick="deleteConsultation('${c.consult_id}')">🗑️</button></td>
+    </tr>`).join('');
+}
+
+document.getElementById("filterConsultPatient")?.addEventListener("input", () => renderConsultationsList());
+document.getElementById("filterConsultDirection")?.addEventListener("change", () => renderConsultationsList());
+document.getElementById("filterConsultDate")?.addEventListener("change", () => renderConsultationsList());
+document.getElementById("clearConsultFilters")?.addEventListener("click", () => {
+    document.getElementById("filterConsultPatient").value = "";
+    document.getElementById("filterConsultDirection").value = "";
+    document.getElementById("filterConsultDate").value = "";
+    renderConsultationsList();
+});
+
+document.getElementById("newConsultationBtn")?.addEventListener("click", async () => {
+    const directions = await apiRequest('directions', 'GET');
+    if(!directions.length) { alert("Aucune direction"); return; }
+    if(!currentDirection) currentDirection = directions[0];
+    
+    const forms = await apiRequest('consult-forms', 'GET', { direction_id: currentDirection.direction_id });
+    if(!forms.length) { alert(`Aucun formulaire pour ${currentDirection.name}`); openFormBuilderModal(); return; }
+    currentForm = forms[0];
+    
+    document.getElementById("consultationDirectionTitle").innerHTML = `📝 ${currentDirection.name} - ${currentForm.name}`;
+    document.getElementById("consultationFormSection").classList.remove("hidden");
+    document.getElementById("consultationListSection").style.display = "none";
+    
+    const patients = await apiRequest('patients', 'GET');
+    document.getElementById("consultPatientSelect").innerHTML = '<option value="">-- Patient --</option>' + patients.map(p => `<option value="${p.patient_id}">${p.nom} ${p.prenom}</option>`).join('');
+    document.getElementById("consultDate").value = new Date().toISOString().split('T')[0];
+    document.getElementById("consultDoctor").value = currentLoggedUser?.name || "";
+    document.getElementById("consultConclusion").value = "";
+    renderConsultQuestions();
+});
+
+function renderConsultQuestions() {
+    if(!currentForm) return;
+    const container = document.getElementById("consultQuestionsContainer");
+    container.innerHTML = currentForm.questions.map((q, idx) => {
+        let inputHtml = '';
+        if(q.type === 'observation') inputHtml = `<textarea class="consult-answer" data-qid="${q.question_id}" rows="2"></textarea>`;
+        else if(q.type === 'checkbox') inputHtml = `<div><label><input type="radio" name="q_${q.question_id}" value="Oui" class="consult-answer-radio" data-qid="${q.question_id}"> Oui</label> <label><input type="radio" name="q_${q.question_id}" value="Non" class="consult-answer-radio" data-qid="${q.question_id}" checked> Non</label></div>`;
+        else if(q.type === 'valeur') inputHtml = `<input type="number" class="consult-answer" data-qid="${q.question_id}" step="any">`;
+        else if(q.type === 'date') inputHtml = `<input type="date" class="consult-answer" data-qid="${q.question_id}">`;
+        return `<div class="question-card"><div><strong>${q.text} ${q.required ? '<span style="color:#b91c1c;">*</span>' : ''}</strong><span class="question-type ${q.type === 'observation' ? 'type-observation' : (q.type === 'checkbox' ? 'type-checkbox' : (q.type === 'valeur' ? 'type-valeur' : 'type-date'))}">${q.type}</span></div><div style="margin-top:10px;">${inputHtml}</div></div>`;
+    }).join('');
+    document.querySelectorAll(".consult-answer, .consult-answer-radio").forEach(el => {
+        el.addEventListener('change', (e) => { currentAnswers[e.target.dataset.qid] = e.target.value; });
+    });
+}
+
+let currentAnswers = {};
+document.getElementById("saveConsultationBtn")?.addEventListener("click", async () => {
+    const patientId = document.getElementById("consultPatientSelect").value;
+    if(!patientId) { alert("Sélectionnez un patient"); return; }
+    const patients = await apiRequest('patients', 'GET');
+    const patient = patients.find(p => p.patient_id === patientId);
+    
+    const missingRequired = currentForm.questions.filter(q => q.required && !currentAnswers[q.question_id]);
+    if(missingRequired.length > 0) { alert("Questions obligatoires: " + missingRequired.map(q => q.text).join(", ")); return; }
+    
+    const answers = currentForm.questions.map(q => ({ questionId: q.question_id, questionText: q.text, answer: currentAnswers[q.question_id] || "", type: q.type }));
+    await apiRequest('consultations', 'POST', {
+        date: document.getElementById("consultDate").value,
+        directionId: currentDirection.direction_id,
+        directionName: currentDirection.name,
+        patientId: patient.patient_id, patientNom: patient.nom, patientPrenom: patient.prenom, patientSexe: patient.sexe,
+        doctor: document.getElementById("consultDoctor").value,
+        formId: currentForm.form_id, formName: currentForm.name,
+        answers: answers, conclusion: document.getElementById("consultConclusion").value
+    });
+    alert("Consultation enregistrée!");
+    document.getElementById("consultationFormSection").classList.add("hidden");
+    document.getElementById("consultationListSection").style.display = "block";
+    await renderConsultationsList();
+    currentAnswers = {};
+});
+
+document.getElementById("cancelConsultationBtn")?.addEventListener("click", () => {
+    document.getElementById("consultationFormSection").classList.add("hidden");
+    document.getElementById("consultationListSection").style.display = "block";
+});
+document.getElementById("closeConsultationForm")?.addEventListener("click", () => {
+    document.getElementById("consultationFormSection").classList.add("hidden");
+    document.getElementById("consultationListSection").style.display = "block";
+});
+
+window.viewConsultation = async function(consultId) {
+    const consults = await apiRequest('consultations', 'GET');
+    const consult = consults.find(c => c.consult_id === consultId);
+    if(!consult) return;
+    let html = `<h2>Tanie's Hospital Center</h2><h4>Fiche Consultation</h4><hr>
+        <div style="background:#f8fafc; padding:15px; border-radius:16px; margin:20px 0;">
+            <div><strong>Date:</strong> ${consult.consult_date}</div><div><strong>Direction:</strong> ${consult.direction_name}</div>
+            <div><strong>Patient:</strong> ${consult.patient_nom} ${consult.patient_prenom}</div><div><strong>Médecin:</strong> ${consult.doctor_name}</div>
+        </div>
+        <h3>Réponses</h3><table class="results-table"><thead><tr><th>Question</th><th>Réponse</th></tr></thead><tbody>`;
+    consult.answers.forEach(a => { html += `<tr><td><strong>${escapeHtml(a.question_text)}</strong></td><td>${escapeHtml(a.answer)}</td></tr>`; });
+    if(consult.conclusion) html += `<tr style="background:#fef9e6;"><td colspan="2"><strong>Conclusion:</strong><br>${escapeHtml(consult.conclusion)}</td></tr>`;
+    html += `</tbody></table>`;
+    document.getElementById("consultViewContent").innerHTML = html;
+    document.getElementById("viewConsultModal").classList.remove("hidden");
+};
+
+window.deleteConsultation = async function(consultId) {
+    if(confirm("Supprimer cette consultation?")) {
+        await apiRequest('consultations', 'DELETE', { id: consultId });
+        await renderConsultationsList();
+    }
+};
+document.getElementById("closeViewModal")?.addEventListener("click", () => document.getElementById("viewConsultModal").classList.add("hidden"));
+
+// ========== DIRECTIONS ==========
+document.getElementById("manageDirectionsBtn")?.addEventListener("click", async () => {
+    const directions = await apiRequest('directions', 'GET');
+    document.getElementById("directionsList").innerHTML = directions.map(d => `<div style="display:flex; justify-content:space-between; padding:10px; background:#f8fafc; border-radius:16px; margin-bottom:10px;"><div>${d.icon} ${d.name}</div><div><button class="small warning" onclick="editDirection('${d.direction_id}')">✏️</button><button class="small danger" onclick="deleteDirection('${d.direction_id}')">🗑️</button></div></div>`).join('');
+    document.getElementById("directionsModal").classList.remove("hidden");
+});
+
+window.editDirection = async function(dirId) {
+    const directions = await apiRequest('directions', 'GET');
+    const dir = directions.find(d => d.direction_id === dirId);
+    const newName = prompt("Nouveau nom:", dir.name);
+    if(newName) await apiRequest('directions', 'PUT', { direction_id: dirId, name: newName });
+    document.getElementById("manageDirectionsBtn").click();
+    await renderDirections();
+};
+
+window.deleteDirection = async function(dirId) {
+    if(confirm("Supprimer cette direction?")) await apiRequest('directions', 'DELETE', { id: dirId });
+    document.getElementById("manageDirectionsBtn").click();
+    await renderDirections();
+};
+
+document.getElementById("addDirectionBtn")?.addEventListener("click", async () => {
+    const name = document.getElementById("newDirectionName").value.trim();
+    if(!name) { alert("Entrez un nom"); return; }
+    await apiRequest('directions', 'POST', { name: name, icon: "📁" });
+    document.getElementById("newDirectionName").value = "";
+    document.getElementById("manageDirectionsBtn").click();
+    await renderDirections();
+});
+document.getElementById("closeDirectionsModal")?.addEventListener("click", () => document.getElementById("directionsModal").classList.add("hidden"));
+
+// ========== FORMULAIRES ==========
+async function openFormBuilderModal() {
+    const directions = await apiRequest('directions', 'GET');
+    document.getElementById("formDirectionSelect").innerHTML = directions.map(d => `<option value="${d.direction_id}">${d.name}</option>`).join('');
+    document.getElementById("formName").value = "";
+    editingQuestions = [];
+    renderFormBuilderQuestions();
+    document.getElementById("formBuilderModal").classList.remove("hidden");
+}
+
+function renderFormBuilderQuestions() {
+    const container = document.getElementById("formBuilderQuestions");
+    container.innerHTML = editingQuestions.map((q, idx) => `<div style="background:#f8fafc; padding:15px; border-radius:16px; margin-bottom:10px;"><div class="flex-between"><strong>${idx+1}. ${q.text}</strong><div><button class="small warning" onclick="editQuestion(${idx})">✏️</button><button class="small danger" onclick="removeQuestion(${idx})">🗑️</button></div></div><div><span class="question-type">${q.type}</span> ${q.required ? '(Obligatoire)' : ''}</div></div>`).join('');
+    if(!editingQuestions.length) container.innerHTML = "<p style='text-align:center; color:#666;'>Aucune question</p>";
+}
+
+window.addQuestion = function() {
+    let type = prompt("Type?\n1=Observation, 2=Case à cocher, 3=Valeur, 4=Date", "1");
+    let qType = type === "2" ? "checkbox" : (type === "3" ? "valeur" : (type === "4" ? "date" : "observation"));
+    let text = prompt("Texte de la question:");
+    if(!text) return;
+    let required = confirm("Question obligatoire?");
+    editingQuestions.push({ text: text, type: qType, required: required });
+    renderFormBuilderQuestions();
+};
+
+window.editQuestion = function(idx) {
+    let newText = prompt("Modifier le texte:", editingQuestions[idx].text);
+    if(newText) editingQuestions[idx].text = newText;
+    renderFormBuilderQuestions();
+};
+
+window.removeQuestion = function(idx) { editingQuestions.splice(idx,1); renderFormBuilderQuestions(); };
+
+document.getElementById("addQuestionBtn")?.addEventListener("click", addQuestion);
+document.getElementById("saveFormBtn")?.addEventListener("click", async () => {
+    const directionId = document.getElementById("formDirectionSelect").value;
+    const name = document.getElementById("formName").value.trim();
+    if(!name) { alert("Nom requis"); return; }
+    if(!editingQuestions.length) { alert("Ajoutez des questions"); return; }
+    await apiRequest('consult-forms', 'POST', { directionId: directionId, name: name, questions: editingQuestions });
+    alert("Formulaire créé!");
+    document.getElementById("formBuilderModal").classList.add("hidden");
+    await renderDirections();
+});
+document.getElementById("closeFormBuilderModal")?.addEventListener("click", () => document.getElementById("formBuilderModal").classList.add("hidden"));
+
+// ========== INVENTAIRE ==========
+window.showInventory = async function() {
+    if(!hasPermission("manage_inventory")) { alert("Permission refusée"); return; }
+    showPage("inventoryPage");
+    await renderInventory();
+};
+
+async function renderInventory() {
+    const inv = await apiRequest('inventory', 'GET');
+    document.getElementById("inventoryList").innerHTML = inv.map(p => `<tr>
+        <td>${escapeHtml(p.name)}</div></td>
+        <td>${escapeHtml(p.supplier || '')}</div></td>
+        <td>${p.qty}</div></td>
+        <td>${p.expiry || ''}</div></td>
+        <td><button class="small danger" onclick="deleteProduct('${p.product_id}')">🗑️</button></div>
+    </tr>`).join('');
+    document.getElementById("entreeProduct").innerHTML = inv.map(p => `<option value="${p.product_id}">${p.name}</option>`).join('');
+    document.getElementById("sortieProduct").innerHTML = inv.map(p => `<option value="${p.product_id}">${p.name} (${p.qty})</option>`).join('');
+    const fours = await apiRequest('suppliers', 'GET');
+    document.getElementById("entreeFournisseur").innerHTML = fours.map(f => `<option>${f.name}</option>`).join('');
+    document.getElementById("fournisseursList").innerHTML = fours.map(f => `<div class="user-card"><div><strong>${f.name}</strong><br>📞 ${f.contact}</div><button class="small danger" onclick="deleteFournisseur('${f.supplier_id}')">🗑️</button></div>`).join('');
+}
+
+window.deleteProduct = async function(id) { await apiRequest('inventory', 'DELETE', { id }); await renderInventory(); };
+window.deleteFournisseur = async function(id) { await apiRequest('suppliers', 'DELETE', { id }); await renderInventory(); };
+
+document.getElementById("addProductBtn")?.addEventListener("click", async () => {
+    let name = prompt("Nom du produit");
+    if(name) { await apiRequest('inventory', 'POST', { name: name, quantity: 0 }); await renderInventory(); }
+});
+document.getElementById("validateEntreeBtn")?.addEventListener("click", async () => {
+    let pid = document.getElementById("entreeProduct").value, qty = parseInt(document.getElementById("entreeQty").value);
+    let four = document.getElementById("entreeFournisseur").value, expiry = document.getElementById("entreePeremption").value;
+    if(qty > 0) { await apiRequest('inventory', 'PUT', { product_id: pid, quantity: qty }); alert("Entrée enregistrée"); await renderInventory(); }
+    else alert("Quantité invalide");
+});
+document.getElementById("validateSortieBtn")?.addEventListener("click", async () => {
+    let pid = document.getElementById("sortieProduct").value, qty = parseInt(document.getElementById("sortieQty").value);
+    if(qty > 0) { await apiRequest('inventory', 'PUT', { product_id: pid, quantity: -qty }); alert("Sortie enregistrée"); await renderInventory(); }
+    else alert("Quantité invalide");
+});
+document.getElementById("addFournisseurBtn")?.addEventListener("click", async () => {
+    let name = prompt("Nom fournisseur"), contact = prompt("Contact");
+    if(name) { await apiRequest('suppliers', 'POST', { name: name, contact: contact }); await renderInventory(); }
+});
+
+// ========== USERS ==========
+window.showUserManagement = async function() {
+    if(!hasPermission("manage_users")) { alert("Permission refusée"); return; }
+    showPage("userManagementPage");
+    const users = await apiRequest('users', 'GET');
+    document.getElementById("usersListContainer").innerHTML = users.map(u => `<div style="display:flex; justify-content:space-between; background:#f8fafc; padding:10px; border-radius:16px; margin-bottom:10px;"><div><strong>${u.name}</strong><br>${u.email}<br><span class="role-badge">${u.role}</span></div><button class="small danger" onclick="deleteUser('${u.user_id}')">🗑️</button></div>`).join('');
+};
+
+window.deleteUser = async function(id) {
+    if(confirm("Supprimer?")) { await apiRequest('users', 'DELETE', { id }); await showUserManagement(); }
+};
+
+// ========== LOGIN & NAV ==========
+document.getElementById("loginBtn")?.addEventListener("click", async () => {
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value.trim();
+    try {
+        const res = await apiRequest('login', 'POST', { email, password });
+        if(res.success) { currentLoggedUser = res.user; await renderDashboard(); }
+    } catch(e) { document.getElementById("loginError").innerText = e.message; document.getElementById("loginError").classList.remove("hidden"); }
+});
+document.getElementById("navDashboardBtn")?.addEventListener("click", renderDashboard);
+document.getElementById("navInventoryBtn")?.addEventListener("click", () => showInventory());
+document.getElementById("navConsultationBtn")?.addEventListener("click", () => showConsultationPage());
+document.getElementById("logoutBtn")?.addEventListener("click", () => { currentLoggedUser = null; location.reload(); });
+
+const closeBtns = ["closePatientForm", "closeInventory", "closeUserManagement"];
+closeBtns.forEach(id => document.getElementById(id)?.addEventListener("click", renderDashboard));
+
+document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".tab-content").forEach(t => t.classList.add("hidden"));
+    document.getElementById(btn.dataset.tab + "Tab")?.classList.remove("hidden");
+}));
+
+// Modal user
+const modal = document.getElementById("addUserModal");
+document.getElementById("openAddUserModalBtn")?.addEventListener("click", () => modal.style.display = "flex");
+document.getElementById("confirmAddUserBtn")?.addEventListener("click", async () => {
+    let name = document.getElementById("newUserName").value.trim(), email = document.getElementById("newUserEmail").value.trim();
+    let pwd = document.getElementById("newUserPassword").value.trim(), role = document.getElementById("newUserRole").value;
+    if(!name || !email || !pwd) { alert("Remplir tous les champs"); return; }
+    await apiRequest('users', 'POST', { name, email, password: pwd, role });
+    alert("Utilisateur ajouté!");
+    modal.style.display = "none";
+    if(hasPermission("manage_users")) showUserManagement();
+});
+document.getElementById("cancelAddUserBtn")?.addEventListener("click", () => modal.style.display = "none");
+window.addEventListener("click", (e) => { if(e.target === modal) modal.style.display = "none"; });
+
+// Start
+showPage("loginPage");
+</script>
+</body>
+</html>
