@@ -67,6 +67,8 @@
             <button class="nav-btn" id="navDashboardBtn" style="display:none;">📊 Dashboard</button>
             <button class="nav-btn" id="navInventoryBtn" style="display:none;">📦 Inventaire</button>
             <button class="nav-btn" id="navConsultationBtn" style="display:none;">🩺 Consultation</button>
+            <button class="nav-btn" id="navSearchBtn" style="display:none;">🔍 Rechercher</button>
+            <button class="nav-btn" id="navInfoBtn" style="display:none;">📁 Accéder aux informations</button>
             <button class="logout-btn" id="logoutBtn" style="display:none;">Déconnexion</button>
         </div>
     </div>
@@ -190,6 +192,32 @@
             </div>
         </div>
 
+        <!-- Recherche -->
+        <div id="searchPage" class="hidden section-card">
+            <div class="flex-between"><h2>🔍 Rechercher</h2><button id="closeSearch" class="secondary small">Retour</button></div>
+            <div style="display:flex; gap:10px; margin:15px 0; flex-wrap:wrap;">
+                <input type="text" id="globalSearchInput" placeholder="Nom, prénom, téléphone, direction, produit..." style="flex:1; min-width:240px;">
+                <select id="globalSearchScope" style="width:200px;">
+                    <option value="all">Tout</option>
+                    <option value="patients">Patients</option>
+                    <option value="consultations">Consultations</option>
+                    <option value="inventory">Inventaire</option>
+                </select>
+                <button id="clearSearchBtn" class="small secondary">Effacer</button>
+            </div>
+            <div id="searchResults"></div>
+        </div>
+
+        <!-- Accéder aux informations -->
+        <div id="infoPage" class="hidden section-card">
+            <div class="flex-between"><h2>📁 Accéder aux informations</h2><button id="closeInfo" class="secondary small">Retour</button></div>
+            <div style="display:flex; gap:10px; margin:15px 0; flex-wrap:wrap;">
+                <select id="infoPatientSelect" style="flex:1; min-width:240px;"></select>
+                <button id="loadInfoBtn" class="success small">Afficher</button>
+            </div>
+            <div id="infoContent"></div>
+        </div>
+
         <!-- User Management -->
         <div id="userManagementPage" class="hidden section-card">
             <div class="flex-between"><h2>👥 Utilisateurs</h2><button id="closeUserManagement" class="secondary small">Retour</button></div>
@@ -234,7 +262,7 @@ function hasPermission(permission) {
 }
 
 function showPage(pageId) {
-    const pages = ["loginPage", "dashboardPage", "patientFormPage", "inventoryPage", "consultationPage", "userManagementPage"];
+    const pages = ["loginPage", "dashboardPage", "patientFormPage", "inventoryPage", "consultationPage", "searchPage", "infoPage", "userManagementPage"];
     pages.forEach(p => document.getElementById(p)?.classList.add("hidden"));
     document.getElementById(pageId)?.classList.remove("hidden");
 }
@@ -258,6 +286,8 @@ async function renderDashboard() {
         { title: "Patient", icon: "👤", action: "showPatientForm", perm: "manage_patients" },
         { title: "Consultation", icon: "🩺", action: "showConsultationPage", perm: "perform_consultation" },
         { title: "Inventaire", icon: "💊", action: "showInventory", perm: "manage_inventory" },
+        { title: "Rechercher", icon: "🔍", action: "showSearchPage", perm: "manage_patients" },
+        { title: "Accéder aux informations", icon: "📁", action: "showInfoPage", perm: "manage_patients" },
         { title: "Utilisateurs", icon: "👑", action: "showUserManagement", perm: "manage_users" }
     ];
     const allowed = cards.filter(c => hasPermission(c.perm));
@@ -270,6 +300,8 @@ async function renderDashboard() {
     document.getElementById("navDashboardBtn").style.display = "inline-block";
     document.getElementById("navInventoryBtn").style.display = "inline-block";
     document.getElementById("navConsultationBtn").style.display = "inline-block";
+    document.getElementById("navSearchBtn").style.display = "inline-block";
+    document.getElementById("navInfoBtn").style.display = "inline-block";
     document.getElementById("logoutBtn").style.display = "inline-block";
 }
 
@@ -577,6 +609,94 @@ document.getElementById("addFournisseurBtn")?.addEventListener("click", async ()
     if(name) { await apiRequest('suppliers', 'POST', { name: name, contact: contact }); await renderInventory(); }
 });
 
+// ========== RECHERCHE ==========
+window.showSearchPage = function() {
+    showPage("searchPage");
+    document.getElementById("globalSearchInput").focus();
+    renderSearchResults();
+};
+
+function matches(value, term) { return (value || "").toString().toLowerCase().includes(term); }
+
+async function renderSearchResults() {
+    const term = document.getElementById("globalSearchInput").value.trim().toLowerCase();
+    const scope = document.getElementById("globalSearchScope").value;
+    const container = document.getElementById("searchResults");
+    if(!term) { container.innerHTML = "<p style='text-align:center; color:#666;'>Entrez un mot-clé pour lancer la recherche.</p>"; return; }
+
+    let html = "";
+    if(scope === "all" || scope === "patients") {
+        const patients = (await apiRequest('patients', 'GET')).filter(p => matches(p.nom, term) || matches(p.prenom, term) || matches(p.telephone, term));
+        html += `<h3>👤 Patients (${patients.length})</h3><div class="table-scroll"><table class="results-table"><thead><tr><th>Nom</th><th>Prénom</th><th>Sexe</th><th>Téléphone</th><th>Action</th></tr></thead><tbody>` +
+            patients.map(p => `<tr><td>${escapeHtml(p.nom)}</td><td>${escapeHtml(p.prenom)}</td><td>${escapeHtml(p.sexe)}</td><td>${escapeHtml(p.telephone)}</td><td><button class="small secondary" onclick="showPatientInfo('${p.patient_id}')">📁 Informations</button></td></tr>`).join('') +
+            `</tbody></table></div>`;
+    }
+    if(scope === "all" || scope === "consultations") {
+        const consults = (await apiRequest('consultations', 'GET')).filter(c => matches(c.patient_nom, term) || matches(c.patient_prenom, term) || matches(c.direction_name, term) || matches(c.doctor_name, term) || matches(c.consult_date, term));
+        html += `<h3 style="margin-top:20px;">🩺 Consultations (${consults.length})</h3><div class="table-scroll"><table class="results-table"><thead><tr><th>Date</th><th>Patient</th><th>Direction</th><th>Médecin</th><th>Action</th></tr></thead><tbody>` +
+            consults.map(c => `<tr><td>${c.consult_date}</td><td>${escapeHtml(c.patient_nom)} ${escapeHtml(c.patient_prenom)}</td><td>${escapeHtml(c.direction_name)}</td><td>${escapeHtml(c.doctor_name)}</td><td><button class="small secondary" onclick="viewConsultation('${c.consult_id}')">👁️ Voir</button></td></tr>`).join('') +
+            `</tbody></table></div>`;
+    }
+    if(scope === "all" || scope === "inventory") {
+        const inv = (await apiRequest('inventory', 'GET')).filter(p => matches(p.name, term) || matches(p.supplier, term));
+        html += `<h3 style="margin-top:20px;">📦 Inventaire (${inv.length})</h3><div class="table-scroll"><table class="results-table"><thead><tr><th>Produit</th><th>Fournisseur</th><th>Qté</th><th>Péremption</th></tr></thead><tbody>` +
+            inv.map(p => `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.supplier)}</td><td>${p.qty}</td><td>${p.expiry || ''}</td></tr>`).join('') +
+            `</tbody></table></div>`;
+    }
+    container.innerHTML = html;
+}
+
+document.getElementById("globalSearchInput")?.addEventListener("input", () => renderSearchResults());
+document.getElementById("globalSearchScope")?.addEventListener("change", () => renderSearchResults());
+document.getElementById("clearSearchBtn")?.addEventListener("click", () => {
+    document.getElementById("globalSearchInput").value = "";
+    renderSearchResults();
+});
+
+// ========== ACCÉDER AUX INFORMATIONS ==========
+window.showInfoPage = async function() {
+    showPage("infoPage");
+    const patients = await apiRequest('patients', 'GET');
+    document.getElementById("infoPatientSelect").innerHTML = '<option value="">-- Sélectionner un patient --</option>' +
+        patients.map(p => `<option value="${p.patient_id}">${escapeHtml(p.nom)} ${escapeHtml(p.prenom)}</option>`).join('');
+    document.getElementById("infoContent").innerHTML = "<p style='text-align:center; color:#666;'>Sélectionnez un patient pour accéder à ses informations.</p>";
+};
+
+window.showPatientInfo = async function(patientId) {
+    await showInfoPage();
+    document.getElementById("infoPatientSelect").value = patientId;
+    await renderPatientInfo();
+};
+
+async function renderPatientInfo() {
+    const patientId = document.getElementById("infoPatientSelect").value;
+    const container = document.getElementById("infoContent");
+    if(!patientId) { container.innerHTML = "<p style='text-align:center; color:#666;'>Sélectionnez un patient pour accéder à ses informations.</p>"; return; }
+
+    const patients = await apiRequest('patients', 'GET');
+    const patient = patients.find(p => p.patient_id === patientId);
+    if(!patient) { container.innerHTML = "<p style='text-align:center; color:#666;'>Patient introuvable.</p>"; return; }
+
+    const consults = (await apiRequest('consultations', 'GET')).filter(c => c.patient_id === patientId)
+        .sort((a,b) => new Date(b.consult_date) - new Date(a.consult_date));
+
+    container.innerHTML = `
+        <div class="question-card">
+            <div><strong>Nom:</strong> ${escapeHtml(patient.nom)} ${escapeHtml(patient.prenom)}</div>
+            <div><strong>Naissance:</strong> ${patient.birth || '-'}</div>
+            <div><strong>Sexe:</strong> ${escapeHtml(patient.sexe)}</div>
+            <div><strong>Téléphone:</strong> ${escapeHtml(patient.telephone) || '-'}</div>
+        </div>
+        <h3 style="margin-top:20px;">🩺 Consultations (${consults.length})</h3>
+        <div class="table-scroll"><table class="results-table">
+            <thead><tr><th>Date</th><th>Direction</th><th>Médecin</th><th>Action</th></tr></thead>
+            <tbody>${consults.map(c => `<tr><td>${c.consult_date}</td><td>${escapeHtml(c.direction_name)}</td><td>${escapeHtml(c.doctor_name)}</td><td><button class="small secondary" onclick="viewConsultation('${c.consult_id}')">👁️ Voir</button></td></tr>`).join('')}</tbody>
+        </table></div>`;
+}
+
+document.getElementById("infoPatientSelect")?.addEventListener("change", () => renderPatientInfo());
+document.getElementById("loadInfoBtn")?.addEventListener("click", () => renderPatientInfo());
+
 // ========== USERS ==========
 window.showUserManagement = async function() {
     if(!hasPermission("manage_users")) { alert("Permission refusée"); return; }
@@ -601,9 +721,11 @@ document.getElementById("loginBtn")?.addEventListener("click", async () => {
 document.getElementById("navDashboardBtn")?.addEventListener("click", renderDashboard);
 document.getElementById("navInventoryBtn")?.addEventListener("click", () => showInventory());
 document.getElementById("navConsultationBtn")?.addEventListener("click", () => showConsultationPage());
+document.getElementById("navSearchBtn")?.addEventListener("click", () => showSearchPage());
+document.getElementById("navInfoBtn")?.addEventListener("click", () => showInfoPage());
 document.getElementById("logoutBtn")?.addEventListener("click", () => { currentLoggedUser = null; location.reload(); });
 
-const closeBtns = ["closePatientForm", "closeInventory", "closeUserManagement"];
+const closeBtns = ["closePatientForm", "closeInventory", "closeUserManagement", "closeSearch", "closeInfo"];
 closeBtns.forEach(id => document.getElementById(id)?.addEventListener("click", renderDashboard));
 
 document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => {
